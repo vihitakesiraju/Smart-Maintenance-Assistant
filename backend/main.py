@@ -5,7 +5,7 @@ from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Dict, List, Optional
 import uvicorn
 import time
 from datetime import datetime
@@ -18,6 +18,7 @@ load_dotenv()
 from services.rag_service import RAGService
 from services.pdf_processor import PDFProcessor
 from services.metrics_service import MetricsService
+from services.anomaly_service import PredictiveAnomalyService, SensorReading
 
 app = FastAPI(title="Smart Maintenance Assistant API")
 
@@ -31,9 +32,18 @@ app.add_middleware(
 )
 
 # Initialize services
+ASSETS = [
+    asset.strip()
+    for asset in os.getenv(
+        "DEMO_ASSET_IDS",
+        "crusher-1,crusher-2,crusher-3,screen-1,screen-2",
+    ).split(",")
+    if asset.strip()
+]
 rag_service = RAGService()
 pdf_processor = PDFProcessor()
 metrics_service = MetricsService()
+anomaly_service = PredictiveAnomalyService(bootstrap_assets=ASSETS)
 
 # Request/Response models
 class ChatMessage(BaseModel):
@@ -53,11 +63,44 @@ class MetricsResponse(BaseModel):
     mttr_reduction: float
     hallucination_rate: float
     total_queries: int
+    predicted_failures_24h: int
+    avg_failure_risk: float
+    avg_lead_time_hours: float
+    downtime_reduction: float
+    troubleshooting_time_reduction: float
+    prediction_timestamp: float
+    feedback_total: int
+    feedback_positive: int
+    feedback_helpful_rate: float
+
+
+class SensorReadingPayload(BaseModel):
+    equipment_id: str
+    vibration: float
+    temperature: float
+    timestamp: Optional[datetime] = None
+
+
+class PredictionResponse(BaseModel):
+    equipment_id: str
+    timestamp: str
+    risk_score: float
+    status: str
+    time_to_failure_hours: Optional[float]
+    predicted_failure_time: Optional[str]
+    key_indicators: Dict[str, float]
+
+
+class FeedbackPayload(BaseModel):
+    conversation_id: str
+    is_helpful: bool
+    comment: Optional[str] = ""
 
 @app.on_event("startup")
 async def startup_event():
     """Initialize services on startup"""
     await rag_service.initialize()
+    metrics_service.record_predictions(anomaly_service.latest_predictions())
     print("Smart Maintenance Assistant initialized successfully!")
 
 @app.get("/")
@@ -137,6 +180,66 @@ async def get_metrics():
     metrics = metrics_service.get_metrics()
     return MetricsResponse(**metrics)
 
+
+@app.get("/api/predictions", response_model=List[PredictionResponse])
+async def get_predictions():
+    """
+    Retrieve 24-hour predictive maintenance forecasts
+    """
+    predictions = anomaly_service.forecast_failures()
+    metrics_service.record_predictions(predictions)
+    return predictions
+
+
+@app.post("/api/anomaly/ingest")
+async def ingest_sensor_reading(payload: SensorReadingPayload):
+    """
+    Ingest a single vibration/temperature measurement and refresh predictions
+    """
+    reading_timestamp = payload.timestamp or datetime.utcnow()
+    reading = SensorReading(
+        equipment_id=payload.equipment_id,
+        timestamp=reading_timestamp,
+        vibration=payload.vibration,
+        temperature=payload.temperature,
+    )
+    anomaly_service.ingest_reading(reading)
+    predictions = anomaly_service.forecast_failures()
+    metrics_service.record_predictions(predictions)
+
+    asset_prediction = next(
+        (prediction for prediction in predictions if prediction["equipment_id"] == payload.equipment_id),
+        None,
+    )
+
+    return {
+        "message": "Sensor reading ingested",
+        "prediction": asset_prediction,
+        "timestamp": datetime.utcnow().isoformat(),
+    }
+
+
+@app.post("/api/feedback")
+async def submit_feedback(payload: FeedbackPayload):
+    """
+    Capture user feedback on responses to measure answer quality
+    """
+    if not payload.conversation_id:
+        raise HTTPException(status_code=400, detail="conversation_id is required")
+
+    metrics_service.record_feedback(
+        conversation_id=payload.conversation_id,
+        is_helpful=payload.is_helpful,
+        comment=payload.comment or "",
+    )
+
+    return {
+        "message": "Feedback recorded",
+        "conversation_id": payload.conversation_id,
+        "is_helpful": payload.is_helpful,
+        "timestamp": datetime.utcnow().isoformat(),
+    }
+
 @app.get("/api/files")
 async def list_files():
     """
@@ -175,6 +278,8 @@ async def reset_knowledge_base():
     """
     await rag_service.reset()
     metrics_service.reset()
+    anomaly_service.reset(ASSETS)
+    metrics_service.record_predictions(anomaly_service.latest_predictions())
     return {"message": "Knowledge base reset successfully"}
 
 if __name__ == "__main__":

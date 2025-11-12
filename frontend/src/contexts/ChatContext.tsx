@@ -7,6 +7,7 @@ interface ChatContextType {
   isLoading: boolean;
   conversationId: string | null;
   sendMessage: (content: string) => Promise<{ latency?: number }>;
+  submitFeedback: (messageId: string, conversationId: string, isHelpful: boolean, comment?: string) => Promise<void>;
   addSystemMessage: (content: string) => void;
   messagesEndRef: React.RefObject<HTMLDivElement>;
 }
@@ -68,6 +69,8 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         sources: response.sources,
         latency: response.latency,
         timestamp: response.timestamp,
+        conversationId: response.conversation_id,
+        feedbackSubmitted: false,
       };
 
       setMessages((prev) =>
@@ -109,6 +112,38 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setMessages((prev) => [...prev, systemMessage]);
   }, []);
 
+  const submitFeedback = useCallback(
+    async (messageId: string, targetConversationId: string, isHelpful: boolean, comment?: string) => {
+      if (!targetConversationId) {
+        return;
+      }
+
+      try {
+        await ApiService.submitFeedback({
+          conversation_id: targetConversationId,
+          is_helpful: isHelpful,
+          comment,
+        });
+
+        setMessages((prev) =>
+          prev.map((msg) => {
+            if (msg.id === messageId) {
+              return {
+                ...msg,
+                feedbackSubmitted: true,
+              };
+            }
+            return msg;
+          })
+        );
+      } catch (error) {
+        console.error('Error submitting feedback:', error);
+        addSystemMessage('Feedback could not be recorded. Please try again later.');
+      }
+    },
+    [addSystemMessage]
+  );
+
   return (
     <ChatContext.Provider
       value={{
@@ -116,6 +151,7 @@ export const ChatProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         conversationId,
         sendMessage,
+        submitFeedback,
         addSystemMessage,
         messagesEndRef,
       }}

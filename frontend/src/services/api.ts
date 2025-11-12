@@ -1,4 +1,12 @@
-import type { ChatRequest, ChatResponse, Metrics, UploadResponse, FilesListResponse } from '../types';
+import type {
+  ChatRequest,
+  ChatResponse,
+  Metrics,
+  UploadResponse,
+  FilesListResponse,
+  FeedbackRequest,
+  FeedbackResponse,
+} from '../types';
 // UploadedFile ---- removed from import statement
 const API_BASE_URL = 'http://localhost:8000';
 // import.meta.env.VITE_API_BASE_URL ||
@@ -62,6 +70,22 @@ export class ApiService {
     const encodedFilename = encodeURIComponent(filename);
     const response = await fetch(`${this.baseUrl}/api/files/${encodedFilename}`, {
       method: 'DELETE',
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  static async submitFeedback(request: FeedbackRequest): Promise<FeedbackResponse> {
+    const response = await fetch(`${this.baseUrl}/api/feedback`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(request),
     });
 
     if (!response.ok) {

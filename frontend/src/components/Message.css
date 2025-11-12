@@ -56,6 +56,72 @@
   gap: 1rem;
 }
 
+.message-feedback {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.feedback-label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
+.feedback-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.feedback-button {
+  padding: 0.35rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.75rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.1s;
+}
+
+.feedback-button.helpful {
+  background: rgba(76, 175, 80, 0.12);
+  color: #2e7d32;
+  border-color: rgba(46, 125, 50, 0.2);
+}
+
+.feedback-button.not-helpful {
+  background: rgba(244, 67, 54, 0.12);
+  color: #c62828;
+  border-color: rgba(198, 40, 40, 0.2);
+}
+
+.feedback-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.feedback-button:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.feedback-comment {
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--border);
+  font-size: 0.75rem;
+  color: var(--text-primary);
+  background: rgba(0, 0, 0, 0.02);
+}
+
+.feedback-comment:disabled {
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.feedback-thanks {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+}
+
 .loading {
   display: inline-block;
   width: 1rem;
