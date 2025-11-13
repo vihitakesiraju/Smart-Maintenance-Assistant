@@ -16,8 +16,8 @@ class PDFProcessor:
         self.upload_dir = Path("uploads")
         self.upload_dir.mkdir(exist_ok=True)
         self.text_splitter = RecursiveCharacterTextSplitter(
-            chunk_size=800,
-            chunk_overlap=160,
+            chunk_size=1200,
+            chunk_overlap=200,
             length_function=len,
             separators=["\n\n", "\n", ". ", " ", ""],
         )

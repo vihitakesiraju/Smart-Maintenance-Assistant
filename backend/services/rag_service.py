@@ -2,18 +2,23 @@
 RAG Service - Retrieval Augmented Generation
 Handles vector store, embeddings, retrieval, and LLM generation
 """
+import math
+import re
 import os
 import asyncio
+import sys
 import uuid
+from pathlib import Path
 from typing import List, Dict, Optional
 from langchain_chroma import Chroma
-from langchain_openai import OpenAIEmbeddings, ChatOpenAI
-from langchain_community.llms import OpenAI
-from langchain_core.prompts import PromptTemplate
 from langchain_core.documents import Document
-from langchain_huggingface import HuggingFaceEmbeddings
-from langchain_core.runnables import RunnablePassthrough
-from langchain_core.output_parsers import StrOutputParser
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.vectorstores import FAISS
+from langchain_classic.chains import create_retrieval_chain
+from langchain_core.prompts import PromptTemplate
+from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_classic.chains.combine_documents import create_stuff_documents_chain
+from langchain_groq import ChatGroq
 import chromadb
 
 class RAGService:
@@ -22,39 +27,17 @@ class RAGService:
         self.collection_name = os.getenv("CHROMA_COLLECTION", "smart-maintenance")
         self.embeddings = None
         self.llm = None
+        self.chat_model="llama-3.3-70b-versatile"
         self.vector_store = None
         self.qa_chain = None
         self.chroma_client = None
         self.llm_timeout = float(os.getenv("LLM_TIMEOUT_SECONDS", "200"))
-        self.allowed_keywords = {
-            "maintenance",
-            "maintain",
-            "repair",
-            "troubleshoot",
-            "troubleshooting",
-            "fault",
-            "failure",
-            "inspection",
-            "lubrication",
-            "bearing",
-            "crusher",
-            "screen",
-            "equipment",
-            "temperature",
-            "vibration",
-            "manual",
-            "safety",
-            "procedure",
-            "shutdown",
-            "startup",
-            "sensor",
-            "motor",
-            "pressure",
-            "gear",
-            "alignment",
-            "methods"
-        }
-        self.disallowed_phrases = {
+        self.allowed_keywords = [ "crusher", "jaw", "cone", "css", "oss", "mantle", "feed",
+        "maintenance", "chamber", "setting", "liner", "hydraulic",
+        "toggle", "bearing", "eccentric", "throw", "breakage",
+        "lubrication", "wear", "choke", "grinding", "screening",
+        "reduction", "methods","technology", "technical", "explain"]
+        self.disallowed_phrases = [
             "what are you doing",
             "how are you",
             "tell me a joke",
@@ -63,9 +46,13 @@ class RAGService:
             "how old are you",
             "sing a song",
             "what's up",
-        }
+        ]
+        self.greeting_words = {
+        "hi", "hello", "hey", "good morning", "good evening",
+        "good afternoon", "hiya", "howdy", "heya", "namaste"
+         }
         # Only use an API key if explicitly provided; fall back to local pipelines otherwise
-        self.openai_api_key = os.getenv("OPENAI_API_KEY")
+        # self.openai_api_key = os.getenv("OPENAI_API_KEY")
         
         # Configure Chroma Cloud client if credentials are provided
         chroma_api_key = os.getenv("CHROMA_API_KEY")
@@ -87,75 +74,54 @@ class RAGService:
         else:
             self.chroma_client = None
         
-        # Initialize with default model if no API key
-        if not self.openai_api_key:
-            print("Warning: OPENAI_API_KEY not set. Using default embeddings.")
-            # Fallback to sentence transformers for local use
+        # # Initialize with default model if no API key
             try:
-                self.embeddings = HuggingFaceEmbeddings(
-                    model_name="sentence-transformers/all-MiniLM-L6-v2"
-                )
+                self.embeddings = HuggingFaceEmbeddings(model_name="nomic-ai/nomic-embed-text-v1",
+                                          model_kwargs={"trust_remote_code": True})
             except Exception as exc:
-                print("Please install sentence-transformers or set OPENAI_API_KEY")
                 print(f"HuggingFaceEmbeddings initialization error: {exc}")
     
     async def initialize(self):
         """Initialize embeddings, LLM, and vector store"""
-        # Initialize embeddings
-        if not self.embeddings:
-            if self.openai_api_key:
-                self.embeddings = OpenAIEmbeddings(openai_api_key=self.openai_api_key)
-            else:
-                self.embeddings = HuggingFaceEmbeddings(
-                    model_name="sentence-transformers/all-MiniLM-L6-v2"
-                )
-        
+
         # Initialize LLM
-        if self.openai_api_key:
-            try:
+        try:
                 # Use ChatOpenAI (newer API)
-                self.llm = ChatOpenAI(
-                    temperature=0.1,
-                    openai_api_key=self.openai_api_key,
-                    model_name="gpt-3.5-turbo"
-                )
-            except Exception as e:
+            self.llm = ChatGroq(
+                    model_name= self.chat_model,
+                    temperature=0,
+                    groq_api_key = os.getenv("GROQ_API_KEY"))
+        except Exception as e:
                 print(f"Error initializing OpenAI LLM: {e}")
                 # Fallback to regular OpenAI
-                try:
-                    self.llm = OpenAI(
-                        temperature=0.1,
-                        openai_api_key=self.openai_api_key
-                    )
-                except:
-                    print("Could not initialize OpenAI LLM. Using fallback.")
-                    self.llm = None
-        else:
-            # Fallback: Try to use a local LLM or provide a simple response
-            print("Warning: OPENAI_API_KEY not set. Using fallback mode.")
-            print("For production use, please set OPENAI_API_KEY or configure a local LLM.")
-            # Create a simple mock LLM for demonstration
-            try:
-                # Try Ollama if available
-                from langchain_ollama import OllamaLLM
-                ollama_model = os.getenv("OLLAMA_MODEL", "llama2")
-                candidate_llm = OllamaLLM(
-                    model=ollama_model,
-                    temperature=0.1,
-                    num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "2048")),
-                    num_predict=int(os.getenv("OLLAMA_NUM_PREDICT", "256"))
-                )
-                # Perform a lightweight health check to confirm Ollama is reachable
-                try:
-                    candidate_llm.invoke("ping")
-                    self.llm = candidate_llm
-                    print(f"Using Ollama with {ollama_model} model")
-                except Exception as ollama_connection_error:
-                    raise RuntimeError(f"Ollama is not reachable: {ollama_connection_error}") from ollama_connection_error
-            except Exception as ollama_error:
-                # Last resort: create a simple wrapper
-                self.llm = self._create_simple_llm()
-                print(f"Using simple fallback LLM. Set OPENAI_API_KEY for full functionality. Ollama error: {ollama_error}")
+                self.llm = None
+         # ----------For local use only -----------------          
+        # else:
+        #     # Fallback: Try to use a local LLM or provide a simple response
+        #     print("Warning: OPENAI_API_KEY not set. Using fallback mode.")
+        #     print("For production use, please set OPENAI_API_KEY or configure a local LLM.")
+        #     # Create a simple mock LLM for demonstration
+        #     try:
+        #         # Try Ollama if available
+        #         from langchain_ollama import OllamaLLM
+        #         ollama_model = os.getenv("OLLAMA_MODEL", "llama2")
+        #         candidate_llm = OllamaLLM(
+        #             model=ollama_model,
+        #             temperature=0.1,
+        #             num_ctx=int(os.getenv("OLLAMA_NUM_CTX", "2048")),
+        #             num_predict=int(os.getenv("OLLAMA_NUM_PREDICT", "256"))
+        #         )
+        #         # Perform a lightweight health check to confirm Ollama is reachable
+        #         try:
+        #             candidate_llm.invoke("ping")
+        #             self.llm = candidate_llm
+        #             print(f"Using Ollama with {ollama_model} model")
+        #         except Exception as ollama_connection_error:
+        #             raise RuntimeError(f"Ollama is not reachable: {ollama_connection_error}") from ollama_connection_error
+        #     except Exception as ollama_error:
+        #         # Last resort: create a simple wrapper
+        #         self.llm = self._create_simple_llm()
+        #         print(f"Using simple fallback LLM. Set OPENAI_API_KEY for full functionality. Ollama error: {ollama_error}")
         
         # Initialize or load vector store
         try:
@@ -196,16 +162,17 @@ class RAGService:
         prompt_template = """You are a helpful assistant for crusher unit maintenance. 
 Use the following pieces of context from maintenance manuals to answer the question. 
 If you don't know the answer based on the context, say so. Don't make up information.
+Do NOT use any outside knowledge or assumptions.
 
 Context: {context}
 
-Question: {question}
+Question: {input}
 
 Provide a detailed, accurate answer based only on the context provided:"""
         
         PROMPT = PromptTemplate(
             template=prompt_template,
-            input_variables=["context", "question"]
+            input_variables=["context", "input"]
         )
         
         try:
@@ -219,14 +186,24 @@ Provide a detailed, accurate answer based only on the context provided:"""
                 return "\n\n".join(doc.page_content for doc in docs)
             
             # Create the chain using Runnable pattern
-            retrieval_chain = (
-                RunnablePassthrough.assign(
-                    context=lambda x: format_docs(self.retriever.invoke(x["question"]))
-                )
-                | PROMPT
-                | self.llm
-                | StrOutputParser()
-            )
+            # retriever = make_retriever(vectordb)
+    # llm = ChatGroq(
+    #     model_name= CHAT_MODEL,
+    #     temperature=0,
+    #     groq_api_key = GROQ_API_KEY
+    
+            stuff_chain = create_stuff_documents_chain(self.llm, PROMPT)
+            retrieval_chain = create_retrieval_chain(self.retriever, stuff_chain)
+       
+
+            # retrieval_chain = (
+            #     RunnablePassthrough.assign(
+            #         context=lambda x: format_docs(self.retriever.invoke(x["question"]))
+            #     )
+            #     | PROMPT
+            #     | self.llm
+            #     | StrOutputParser()
+            # )
             
             self.qa_chain = retrieval_chain
             self.qa_prompt = PROMPT
@@ -262,7 +239,15 @@ Provide a detailed, accurate answer based only on the context provided:"""
         if conversation_id is None:
             conversation_id = str(uuid.uuid4())
         
-        if not self._is_domain_question(question):
+        if self._is_greeting_word(question):
+            return {
+                "answer": f"{question.capitalize()}! How can I help you with crusher maintenance?",
+                "sources": [],
+                "conversation_id": conversation_id,
+            }
+
+        
+        elif not self._is_domain_question(question):
             return {
                 "answer": "That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
                 "sources": [],
@@ -273,8 +258,8 @@ Provide a detailed, accurate answer based only on the context provided:"""
         try:
             if self.qa_chain:
                 # Use the chain with the new LangChain 1.x API
-                answer = await asyncio.wait_for(
-                    asyncio.to_thread(self.qa_chain.invoke, {"question": question}),
+                result = await asyncio.wait_for(
+                    asyncio.to_thread(self.qa_chain.invoke, {"input": question}),
                     timeout=self.llm_timeout
                 )
                 
@@ -286,25 +271,21 @@ Provide a detailed, accurate answer based only on the context provided:"""
                         "sources": [],
                         "conversation_id": conversation_id,
                     }
-
                 sources = []
                 for doc in docs:
                     source_name = doc.metadata.get("source", "Unknown")
                     if source_name not in sources:
                         sources.append(source_name)
-                
+
                 final_answer = (
-                    answer.strip()
-                    if answer and answer.strip()
+                    result["answer"].strip()
+                    if result["answer"]
                     else "I cannot answer this question at this time."
                 )
                 
-                if final_answer == "I cannot answer this question at this time.":
-                    sources = []
-                
                 return {
                     "answer": final_answer,
-                    "sources": sources,
+                    "sources": sources if len(sources) >=1 else [],
                     "conversation_id": conversation_id
                 }
             else:
@@ -528,6 +509,12 @@ Provide a detailed, accurate answer based only on the context provided:"""
                 return self.default_response
 
         return SimpleLLM()
+    
+    def _is_greeting_word(self,question: str) -> bool:
+        q = question.lower().strip()
+        if any(greeting == q for greeting in self.greeting_words):
+            return True 
+        return False
 
     def _is_domain_question(self, question: str) -> bool:
         normalized = question.lower().strip()
