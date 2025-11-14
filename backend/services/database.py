@@ -6,8 +6,10 @@ import os
 from typing import Optional, Dict, List
 from datetime import datetime
 from pymongo import MongoClient
-from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError
+from pymongo.errors import ConnectionFailure, ServerSelectionTimeoutError, DuplicateKeyError
 import logging
+import hashlib
+import secrets
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +97,10 @@ class DatabaseService:
             self.db.hallucination_scores.create_index("conversation_id")
             self.db.hallucination_scores.create_index("timestamp")
             self.db.hallucination_scores.create_index([("timestamp", -1)])
+            
+            # Indexes for users collection
+            self.db.users.create_index("email", unique=True)
+            self.db.users.create_index("created_at")
             
             logger.info("MongoDB indexes created successfully")
         except Exception as e:
@@ -456,6 +462,115 @@ class DatabaseService:
             logger.info("All MongoDB data reset")
         except Exception as e:
             logger.error(f"Error resetting data: {e}")
+    
+    # User operations
+    def _hash_password(self, password: str) -> str:
+        """Hash password using SHA-256 with salt"""
+        salt = secrets.token_hex(16)
+        password_hash = hashlib.sha256((password + salt).encode()).hexdigest()
+        return f"{salt}:{password_hash}"
+    
+    def _verify_password(self, password: str, stored_hash: str) -> bool:
+        """Verify password against stored hash"""
+        try:
+            salt, password_hash = stored_hash.split(":")
+            computed_hash = hashlib.sha256((password + salt).encode()).hexdigest()
+            return computed_hash == password_hash
+        except Exception:
+            return False
+    
+    def create_user(
+        self,
+        email: str,
+        password: str,
+        company_name: str,
+        location: str,
+        phone_number: str,
+        role: str
+    ) -> Dict:
+        """Create a new user account"""
+        if self.db is None:
+            return {"success": False, "error": "Database not connected"}
+        
+        try:
+            # Check if user already exists
+            existing_user = self.db.users.find_one({"email": email})
+            if existing_user:
+                return {"success": False, "error": "User with this email already exists"}
+            
+            # Hash password
+            password_hash = self._hash_password(password)
+            
+            # Create user document
+            user_doc = {
+                "email": email,
+                "password_hash": password_hash,
+                "company_name": company_name,
+                "location": location,
+                "phone_number": phone_number,
+                "role": role,
+                "created_at": datetime.utcnow(),
+                "updated_at": datetime.utcnow()
+            }
+            
+            result = self.db.users.insert_one(user_doc)
+            
+            # Return user without password
+            user_doc.pop("password_hash", None)
+            user_doc["_id"] = str(result.inserted_id)
+            
+            return {"success": True, "user": user_doc}
+        except DuplicateKeyError:
+            return {"success": False, "error": "User with this email already exists"}
+        except Exception as e:
+            logger.error(f"Error creating user: {e}")
+            return {"success": False, "error": str(e)}
+    
+    def authenticate_user(self, email: str, password: str) -> Dict:
+        """Authenticate user and return user data"""
+        if self.db is None:
+            return {"success": False, "error": "Database not connected"}
+        
+        try:
+            user = self.db.users.find_one({"email": email})
+            if not user:
+                return {"success": False, "error": "Invalid email or password"}
+            
+            # Verify password
+            if not self._verify_password(password, user["password_hash"]):
+                return {"success": False, "error": "Invalid email or password"}
+            
+            # Return user without password
+            user_dict = {
+                "_id": str(user["_id"]),
+                "email": user["email"],
+                "company_name": user.get("company_name", ""),
+                "location": user.get("location", ""),
+                "phone_number": user.get("phone_number", ""),
+                "role": user.get("role", ""),
+                "created_at": user.get("created_at").isoformat() if user.get("created_at") else None
+            }
+            
+            return {"success": True, "user": user_dict}
+        except Exception as e:
+            logger.error(f"Error authenticating user: {e}")
+            return {"success": False, "error": str(e)}
+    
+    def get_user_by_id(self, user_id: str) -> Optional[Dict]:
+        """Get user by ID"""
+        if self.db is None:
+            return None
+        
+        try:
+            from bson import ObjectId
+            user = self.db.users.find_one({"_id": ObjectId(user_id)})
+            if user:
+                user["_id"] = str(user["_id"])
+                user.pop("password_hash", None)
+            return user
+        except Exception as e:
+            logger.error(f"Error getting user: {e}")
+            return None
     
     def close(self):
         """Close MongoDB connection"""

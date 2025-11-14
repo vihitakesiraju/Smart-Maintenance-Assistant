@@ -21,6 +21,7 @@ manuals
 # Environment
 .env
 .env.local
+*.d.ts 
 
 # IDE
 .vscode/

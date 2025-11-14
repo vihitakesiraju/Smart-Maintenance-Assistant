@@ -19,6 +19,7 @@ from services.rag_service import RAGService
 from services.pdf_processor import PDFProcessor
 from services.metrics_service import MetricsService
 from services.anomaly_service import PredictiveAnomalyService, SensorReading
+from services.database import DatabaseService
 
 app = FastAPI(title="Smart Maintenance Assistant API")
 
@@ -44,6 +45,7 @@ rag_service = RAGService()
 pdf_processor = PDFProcessor()
 metrics_service = MetricsService()
 anomaly_service = PredictiveAnomalyService(bootstrap_assets=ASSETS)
+database_service = DatabaseService()
 
 # Request/Response models
 class ChatMessage(BaseModel):
@@ -95,6 +97,18 @@ class FeedbackPayload(BaseModel):
     conversation_id: str
     is_helpful: bool
     comment: Optional[str] = ""
+
+class UserRegistrationPayload(BaseModel):
+    email: str
+    password: str
+    company_name: str
+    location: str
+    phone_number: str
+    role: str
+
+class UserLoginPayload(BaseModel):
+    email: str
+    password: str
 
 @app.on_event("startup")
 async def startup_event():
@@ -271,6 +285,56 @@ async def delete_file(filename: str):
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error deleting file: {str(e)}")
+
+@app.post("/api/auth/register")
+async def register_user(payload: UserRegistrationPayload):
+    """
+    Register a new user account
+    """
+    try:
+        result = database_service.create_user(
+            email=payload.email,
+            password=payload.password,
+            company_name=payload.company_name,
+            location=payload.location,
+            phone_number=payload.phone_number,
+            role=payload.role
+        )
+        
+        if result["success"]:
+            return {
+                "message": "User registered successfully",
+                "user": result["user"]
+            }
+        else:
+            raise HTTPException(status_code=400, detail=result.get("error", "Registration failed"))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error registering user: {str(e)}")
+
+@app.post("/api/auth/login")
+async def login_user(payload: UserLoginPayload):
+    """
+    Authenticate user and return user data
+    """
+    try:
+        result = database_service.authenticate_user(
+            email=payload.email,
+            password=payload.password
+        )
+        
+        if result["success"]:
+            return {
+                "message": "Login successful",
+                "user": result["user"]
+            }
+        else:
+            raise HTTPException(status_code=401, detail=result.get("error", "Authentication failed"))
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error authenticating user: {str(e)}")
 
 @app.delete("/api/reset")
 async def reset_knowledge_base():

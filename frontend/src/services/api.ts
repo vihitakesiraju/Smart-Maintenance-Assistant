@@ -94,5 +94,46 @@ export class ApiService {
 
     return response.json();
   }
+
+  static async registerUser(userData: {
+    email: string;
+    password: string;
+    company_name: string;
+    location: string;
+    phone_number: string;
+    role: string;
+  }): Promise<{ message: string; user: any }> {
+    const response = await fetch(`${this.baseUrl}/api/auth/register`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(userData),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || `HTTP error! status: ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  static async loginUser(email: string, password: string): Promise<{ message: string; user: any }> {
+    const response = await fetch(`${this.baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, password }),
+    });
+
+    if (!response.ok) {
+      const error = await response.json();
+      throw new Error(error.detail || `HTTP error! status: ${response.status}`);
+    }
+
+    return response.json();
+  }
 }
 
