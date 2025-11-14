@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMetrics } from '../hooks/useMetrics';
 import { useAuth } from '../contexts/AuthContext';
 import './Header.css';
@@ -10,6 +11,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({ onBackToHome }) => {
   const { metrics } = useMetrics();
   const { user, logout, isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -39,19 +41,23 @@ export const Header: React.FC<HeaderProps> = ({ onBackToHome }) => {
   const handleLogout = () => {
     logout();
     setShowUserMenu(false);
+    navigate('/home');
+  };
+
+  const handleBack = () => {
     if (onBackToHome) {
       onBackToHome();
+    } else {
+      navigate('/dashboard-select');
     }
   };
 
   return (
     <header className="header">
       <div className="header-content">
-        {onBackToHome && (
-          <button className="back-to-home-btn" onClick={onBackToHome} title="Back to Home">
-            ←
-          </button>
-        )}
+        <button className="back-to-home-btn" onClick={handleBack} title="Back to Dashboard">
+          ←
+        </button>
         <div>
           <h1>⚡ NexMaint AI</h1>
           <p className="subtitle">Smarter machines. Safer operations.</p>

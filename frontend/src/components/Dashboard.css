@@ -15,9 +15,11 @@
 .dashboard-header-content {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 1rem;
   max-width: 1600px;
   margin: 0 auto;
+  width: 100%;
 }
 
 .back-to-home-btn {
@@ -108,6 +110,114 @@
   margin: 0;
 }
 
+/* User Menu Styles for Dashboard */
+.dashboard-header .user-menu-container {
+  position: relative;
+}
+
+.dashboard-header .user-menu-button {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: white;
+  border: 1px solid var(--border);
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-size: 0.875rem;
+}
+
+.dashboard-header .user-menu-button:hover {
+  border-color: var(--primary-color);
+  background: var(--background);
+}
+
+.dashboard-header .user-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--primary-color);
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.dashboard-header .user-email {
+  color: var(--text-primary);
+  font-weight: 500;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dashboard-header .dropdown-arrow {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.dashboard-header .user-menu-dropdown {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  min-width: 200px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.dashboard-header .user-menu-info {
+  padding: 1rem;
+}
+
+.dashboard-header .user-menu-item {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0;
+  color: var(--text-primary);
+  text-align: left;
+  background: none;
+  border: none;
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition: color 0.2s;
+}
+
+.dashboard-header .user-menu-item strong {
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+
+.dashboard-header .user-menu-item small {
+  color: var(--text-secondary);
+  display: block;
+  margin-top: 0.25rem;
+}
+
+.dashboard-header .user-menu-divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0.5rem 0;
+}
+
+.dashboard-header .logout-button {
+  padding: 0.75rem 1rem;
+  color: var(--error);
+  font-weight: 500;
+}
+
+.dashboard-header .logout-button:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
 @media (max-width: 768px) {
   .coming-soon-content {
     padding: 2rem 1.5rem;
@@ -115,6 +225,14 @@
 
   .coming-soon-content h2 {
     font-size: 1.5rem;
+  }
+
+  .dashboard-header .user-email {
+    display: none;
+  }
+
+  .dashboard-header .user-menu-dropdown {
+    right: -1rem;
   }
 }
 

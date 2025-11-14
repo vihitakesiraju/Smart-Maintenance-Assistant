@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import './Homepage.css';
 
@@ -8,14 +9,15 @@ import './Homepage.css';
 import heroImage from '../assets/images/hero-industrial.jpg';
 
 interface HomepageProps {
-  onTryDemo: () => void;
-  onContactSales: () => void;
-  onScheduleDemo: () => void;
-  onLogin: () => void;
+  onTryDemo?: () => void;
+  onContactSales?: () => void;
+  onScheduleDemo?: () => void;
+  onLogin?: () => void;
 }
 
 export const Homepage: React.FC<HomepageProps> = ({ onTryDemo, onContactSales, onScheduleDemo, onLogin }) => {
   const { isAuthenticated, user, logout } = useAuth();
+  const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -84,8 +86,30 @@ export const Homepage: React.FC<HomepageProps> = ({ onTryDemo, onContactSales, o
               </div>
             ) : (
               <>
-                <button className="nav-button-secondary" onClick={onLogin}>Login</button>
-                <button className="nav-button" onClick={onContactSales}>Contact Sales</button>
+                <button 
+                  className="nav-button-secondary" 
+                  onClick={() => {
+                    if (onLogin) {
+                      onLogin();
+                    } else {
+                      navigate('/login');
+                    }
+                  }}
+                >
+                  Login
+                </button>
+                <button 
+                  className="nav-button" 
+                  onClick={() => {
+                    if (onContactSales) {
+                      onContactSales();
+                    } else {
+                      window.location.href = `mailto:sales@nexmaint.ai?subject=Contact Sales - NexMaint AI&body=Hello,%0D%0A%0D%0AI am interested in learning more about NexMaint AI. Please contact me.`;
+                    }
+                  }}
+                >
+                  Contact Sales
+                </button>
               </>
             )}
           </div>
@@ -112,11 +136,29 @@ export const Homepage: React.FC<HomepageProps> = ({ onTryDemo, onContactSales, o
               By combining predictive maintenance with automated compliance monitoring, NexMaint AI ensures your machines stay healthy, your workforce stays safe, and your operations stay audit-ready—every single day.
             </p>
             <div className="hero-buttons">
-              <button className="btn-primary" onClick={onTryDemo}>
+              <button 
+                className="btn-primary" 
+                onClick={() => {
+                  if (onTryDemo) {
+                    onTryDemo();
+                  } else {
+                    navigate('/register');
+                  }
+                }}
+              >
                 <span className="btn-icon">⚡</span>
                 Get Started
               </button>
-              <button className="btn-secondary" onClick={onScheduleDemo}>
+              <button 
+                className="btn-secondary" 
+                onClick={() => {
+                  if (onScheduleDemo) {
+                    onScheduleDemo();
+                  } else {
+                    window.location.href = `mailto:demo@nexmaint.ai?subject=Schedule Demo - NexMaint AI&body=Hello,%0D%0A%0D%0AI would like to schedule a demo of NexMaint AI. Please let me know your availability.`;
+                  }
+                }}
+              >
                 Watch Demo
               </button>
             </div>
@@ -211,7 +253,16 @@ export const Homepage: React.FC<HomepageProps> = ({ onTryDemo, onContactSales, o
                   Guide technicians step-by-step with AR images
                 </li>
               </ul>
-              <button className="product-button" onClick={onTryDemo}>
+              <button 
+                className="product-button" 
+                onClick={() => {
+                  if (onTryDemo) {
+                    onTryDemo();
+                  } else {
+                    navigate('/register');
+                  }
+                }}
+              >
                 Try Demo
               </button>
             </div>

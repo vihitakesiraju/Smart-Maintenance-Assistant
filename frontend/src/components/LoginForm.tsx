@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import './LoginForm.css';
 
 interface LoginFormProps {
-  onSuccess: () => void;
-  onBack: () => void;
+  onSuccess?: () => void;
+  onBack?: () => void;
   onSwitchToRegister?: () => void;
 }
 
 export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, onBack, onSwitchToRegister }) => {
   const { login } = useAuth();
+  const navigate = useNavigate();
   const [formData, setFormData] = useState({
     email: '',
     password: '',
@@ -37,7 +39,11 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, onBack, onSwitc
     setLoading(true);
     try {
       await login(formData.email, formData.password);
-      onSuccess();
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        navigate('/dashboard-select');
+      }
     } catch (err: any) {
       setError(err.message || 'Login failed. Please check your credentials.');
     } finally {
@@ -83,7 +89,18 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, onBack, onSwitc
           </div>
 
           <div className="form-actions">
-            <button type="button" className="btn-secondary" onClick={onBack} disabled={loading}>
+            <button 
+              type="button" 
+              className="btn-secondary" 
+              onClick={() => {
+                if (onBack) {
+                  onBack();
+                } else {
+                  navigate('/home');
+                }
+              }} 
+              disabled={loading}
+            >
               Back
             </button>
             <button type="submit" className="btn-primary" disabled={loading}>
@@ -91,11 +108,19 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onSuccess, onBack, onSwitc
             </button>
           </div>
         </form>
-        {onSwitchToRegister && (
-          <div className="form-footer">
-            <p>Don't have an account? <button type="button" className="link-button" onClick={onSwitchToRegister}>Register here</button></p>
-          </div>
-        )}
+        <div className="form-footer">
+          <p>Don't have an account? <button 
+            type="button" 
+            className="link-button" 
+            onClick={() => {
+              if (onSwitchToRegister) {
+                onSwitchToRegister();
+              } else {
+                navigate('/register');
+              }
+            }}
+          >Register here</button></p>
+        </div>
       </div>
     </div>
   );
