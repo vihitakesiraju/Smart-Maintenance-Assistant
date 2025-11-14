@@ -132,7 +132,8 @@ async def chat(message: ChatMessage):
             query=message.message,
             latency=latency,
             has_answer=bool(result.get("answer")),
-            sources_count=len(result.get("sources", []))
+            sources_count=len(result.get("sources", [])),
+            conversation_id=result.get("conversation_id")
         )
         
         return ChatResponse(

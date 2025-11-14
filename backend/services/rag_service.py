@@ -36,7 +36,7 @@ class RAGService:
         "maintenance", "chamber", "setting", "liner", "hydraulic",
         "toggle", "bearing", "eccentric", "throw", "breakage",
         "lubrication", "wear", "choke", "grinding", "screening",
-        "reduction", "methods","technology", "technical", "explain"]
+        "reduction", "methods","technology", "technical", "explain", "CR300"]
         self.disallowed_phrases = [
             "what are you doing",
             "how are you",
