@@ -45,7 +45,7 @@ class RAGService:
             "what is your name",
             "how old are you",
             "sing a song",
-            "what's up",
+            "what's up"
         ]
         self.greeting_words = {
         "hi", "hello", "hey", "good morning", "good evening",
@@ -249,7 +249,7 @@ Provide a detailed, accurate answer based only on the context provided:"""
         
         elif not self._is_domain_question(question):
             return {
-                "answer": "That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
+                "answer": "Cannot answer.That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
                 "sources": [],
                 "conversation_id": conversation_id,
             }
@@ -267,7 +267,7 @@ Provide a detailed, accurate answer based only on the context provided:"""
                 docs = await asyncio.to_thread(self.retriever.invoke, question)
                 if not docs or all(not doc.page_content.strip() for doc in docs):
                     return {
-                        "answer": "That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
+                        "answer": "Docs are missing. That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
                         "sources": [],
                         "conversation_id": conversation_id,
                     }
@@ -293,7 +293,7 @@ Provide a detailed, accurate answer based only on the context provided:"""
                 docs = await asyncio.to_thread(self.retriever.invoke, question)
                 if not docs or all(not doc.page_content.strip() for doc in docs):
                     return {
-                        "answer": "That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
+                        "answer": "Simple LLM response. That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
                         "sources": [],
                         "conversation_id": conversation_id,
                     }
@@ -315,7 +315,7 @@ Provide a detailed, accurate answer based only on the context provided:"""
                     }
                 else:
                     return {
-                        "answer": "That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
+                        "answer": "context missed. That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
                         "sources": [],
                         "conversation_id": conversation_id
                     }
@@ -324,7 +324,7 @@ Provide a detailed, accurate answer based only on the context provided:"""
             docs = await asyncio.to_thread(self.retriever.invoke, question)
             if not docs or all(not doc.page_content.strip() for doc in docs):
                 return {
-                    "answer": "That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
+                    "answer": "Timeout error. That's outside my scope. Please ask about equipment troubleshooting or maintenance.",
                     "sources": [],
                     "conversation_id": conversation_id,
                 }
@@ -522,14 +522,14 @@ Provide a detailed, accurate answer based only on the context provided:"""
             return False
         if any(phrase in normalized for phrase in self.disallowed_phrases):
             return False
-        if any(keyword in normalized for keyword in self.allowed_keywords):
-            return True
-        return False
+        # if any(keyword in normalized for keyword in self.allowed_keywords):
+        #     return True
+        return True
 
     def _basic_retrieval_summary(self, question: str, docs: List[Document]) -> str:
         if not docs:
             return (
-                "That's outside my scope. Please ask about equipment troubleshooting or maintenance."
+                "No docs available. That's outside my scope. Please ask about equipment troubleshooting or maintenance."
             )
         summary_sections = []
         for doc in docs[:3]:
